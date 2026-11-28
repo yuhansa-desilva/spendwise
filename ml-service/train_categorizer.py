@@ -9,6 +9,7 @@ matplotlib.use("Agg")  # draw to a file, not a window
 import matplotlib.pyplot as plt
 import pandas as pd
 import sklearn
+from scipy.stats import binomtest
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -66,7 +67,16 @@ pred = model.predict(test["description"])
 
 accuracy = accuracy_score(test["category"], pred)
 macro_f1 = f1_score(test["category"], pred, average="macro")
-print(f"Hand-labeled test accuracy: {accuracy:.4f} (n = {len(test)})")
+correct = int((test["category"].to_numpy() == pred).sum())
+ci = binomtest(correct, len(test)).proportion_ci(
+    confidence_level=0.95, method="wilson"
+)
+
+print(
+    f"Hand-labeled test accuracy: {accuracy:.4f} "
+    f"({correct}/{len(test)} correct)"
+)
+print(f"95% confidence interval: {ci.low:.3f} to {ci.high:.3f}")
 print(f"Hand-labeled test macro F1: {macro_f1:.4f}\n")
 
 print("Per-category results:")
@@ -103,7 +113,9 @@ metrics = {
     "trained_on_rows": int(len(train)),
     "cv_accuracy_synthetic": round(float(cv_accuracy), 4),
     "hand_test_rows": int(len(test)),
+    "hand_test_correct": correct,
     "hand_test_accuracy": round(float(accuracy), 4),
+    "hand_test_accuracy_ci95": [round(float(ci.low), 4), round(float(ci.high), 4)],
     "hand_test_macro_f1": round(float(macro_f1), 4),
     "scikit_learn_version": sklearn.__version__,
     "trained_on_date": date.today().isoformat(),
