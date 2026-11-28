@@ -2,6 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import Expense from "../models/Expense.js";
 import auth from "../middleware/auth.js";
+import { categorize } from "../services/mlClient.js";
 
 const router = express.Router();
 
@@ -9,21 +10,50 @@ const router = express.Router();
 router.use(auth);
 
 // POST /api/expenses  -> add an expense
+// If no category is given, the ML service suggests one.
 router.post("/", async (req, res) => {
   try {
     const { amount, description, category, date } = req.body;
 
-    if (amount === undefined || !description) {
+    if (
+      amount === undefined ||
+      typeof description !== "string" ||
+      !description.trim()
+    ) {
       return res
         .status(400)
         .json({ message: "Amount and description are required" });
+    }
+
+    let finalCategory;
+    let categorySource = "manual";
+    let categoryConfidence;
+
+    if (typeof category === "string" && category.trim() !== "") {
+      // The user chose a category themselves
+      finalCategory = category.trim();
+    } else {
+      // No category given: ask the ML service for a suggestion
+      const prediction = await categorize(description.trim());
+
+      if (prediction && prediction.confident) {
+        finalCategory = prediction.category;
+        categorySource = "auto";
+        categoryConfidence = prediction.confidence;
+      } else {
+        finalCategory = "Uncategorized";
+        categorySource = "uncategorized";
+        if (prediction) categoryConfidence = prediction.confidence;
+      }
     }
 
     const expense = await Expense.create({
       user: req.userId,
       amount,
       description,
-      category,
+      category: finalCategory,
+      categorySource,
+      categoryConfidence,
       date,
     });
 
