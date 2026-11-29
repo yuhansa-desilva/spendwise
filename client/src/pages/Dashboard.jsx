@@ -42,7 +42,7 @@ function Dashboard() {
   const [editingId, setEditingId] = useState(null);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Food");
+  const [category, setCategory] = useState(""); // "" means Auto-detect
   const [date, setDate] = useState(today());
   const [saving, setSaving] = useState(false);
 
@@ -79,7 +79,7 @@ function Dashboard() {
     setEditingId(null);
     setDescription("");
     setAmount("");
-    setCategory("Food");
+    setCategory("");
     setDate(today());
   }
 
@@ -98,11 +98,12 @@ function Dashboard() {
     setError("");
     setSaving(true);
 
+    // Leave the category out when Auto-detect is selected
     const body = JSON.stringify({
       description,
       amount: Number(amount),
-      category,
       date,
+      ...(category ? { category } : {}),
     });
 
     try {
@@ -143,9 +144,10 @@ function Dashboard() {
   }
 
   const total = expenses.reduce((sum, exp) => sum + exp.amount, 0);
-  const categoryOptions = CATEGORIES.includes(category)
-    ? CATEGORIES
-    : [category, ...CATEGORIES];
+  const categoryOptions =
+    category === "" || CATEGORIES.includes(category)
+      ? CATEGORIES
+      : [category, ...CATEGORIES];
 
   return (
     <div className="app wide">
@@ -188,6 +190,7 @@ function Dashboard() {
         <label>
           Category
           <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            {!editingId && <option value="">Auto-detect (AI)</option>}
             {categoryOptions.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -216,6 +219,13 @@ function Dashboard() {
             </button>
           )}
         </div>
+
+        {!editingId && category === "" && (
+          <p className="hint">
+            The AI will pick a category from the description. If it is not sure,
+            the expense is saved as Uncategorized and you can edit it.
+          </p>
+        )}
       </form>
 
       <h2>Your expenses</h2>
@@ -232,6 +242,25 @@ function Dashboard() {
                   <strong>{exp.description}</strong>
                   <span className="meta">
                     {exp.category} · {exp.date.slice(0, 10)}
+                    {exp.categorySource === "auto" && (
+                      <span
+                        className="badge badge-auto"
+                        title="Category chosen automatically by the ML model. Click Edit to change it."
+                      >
+                        auto
+                        {typeof exp.categoryConfidence === "number"
+                          ? ` ${Math.floor(exp.categoryConfidence * 100)}%`
+                          : ""}
+                      </span>
+                    )}
+                    {exp.categorySource === "uncategorized" && (
+                      <span
+                        className="badge badge-warn"
+                        title="The model was not sure. Click Edit to choose a category."
+                      >
+                        needs a category
+                      </span>
+                    )}
                   </span>
                 </div>
                 <div className="row-actions">

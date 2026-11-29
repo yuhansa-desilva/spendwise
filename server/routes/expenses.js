@@ -149,18 +149,40 @@ router.get("/summary", async (req, res) => {
 });
 
 // PUT /api/expenses/:id  -> update one of my expenses
+// If the category is changed, it becomes a manual choice.
 router.put("/:id", async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid expense id" });
     }
 
+    const existing = await Expense.findOne({
+      _id: req.params.id,
+      user: req.userId,
+    });
+    if (!existing) {
+      return res.status(404).json({ message: "Expense not found" });
+    }
+
     const { amount, description, category, date } = req.body;
     const updates = {};
     if (amount !== undefined) updates.amount = amount;
     if (description !== undefined) updates.description = description;
-    if (category !== undefined) updates.category = category;
     if (date !== undefined) updates.date = date;
+
+    if (category !== undefined) {
+      const newCategory = typeof category === "string" ? category.trim() : "";
+      if (newCategory === "") {
+        return res.status(400).json({ message: "Category cannot be empty" });
+      }
+      updates.category = newCategory;
+
+      // A different category means the user chose it, so it is now manual
+      if (newCategory !== existing.category) {
+        updates.categorySource = "manual";
+        updates.categoryConfidence = null;
+      }
+    }
 
     const expense = await Expense.findOneAndUpdate(
       { _id: req.params.id, user: req.userId },
